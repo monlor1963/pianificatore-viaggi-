@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pianificatore Percorso Veicoli</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .content {
+            display: grid;
+            grid-template-columns: 400px 1fr;
+            gap: 0;
+        }
+
+        .sidebar {
+            padding: 30px;
+            background: #f8f9fa;
+            border-right: 1px solid #dee2e6;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #333;
+            font-size: 0.95em;
+        }
+
+        .form-group input,
+        .form-group select {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 1em;
+            transition: all 0.3s;
+        }
+
+        .form-group input:focus,
+        .form-group select:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .vehicle-dimensions {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .preferences {
+            background: white;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+
+        .checkbox-group {
+            margin: 10px 0;
+        }
+
+        .checkbox-group label {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            cursor: pointer;
+            padding: 8px;
+            border-radius: 5px;
+            transition: background 0.3s;
+        }
+
+        .checkbox-group label:hover {
+            background: #f0f0f0;
+        }
+
+        .checkbox-group input[type="checkbox"] {
+            width: 20px;
+            height: 20px;
+            cursor: pointer;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 15px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 1.1em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
+        }
+
+        .btn:active {
+            transform: translateY(0);
+        }
+
+        #map {
+            height: 80vh;
+            background: #e0e0e0;
+        }
+
+        .alert {
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            display: none;
+        }
+
+        .alert-warning {
+            background: #fff3cd;
+            border: 2px solid #ffc107;
+            color: #856404;
+        }
+
+        .alert-info {
+            background: #d1ecf1;
+            border: 2px solid #17a2b8;
+            color: #0c5460;
+        }
+
+        .warning-item {
+            padding: 10px;
+            margin: 5px 0;
+            background: white;
+            border-radius: 5px;
+            border-left: 4px solid #ffc107;
+        }
+
+        .route-info {
+            padding: 20px;
+            background: white;
+            border-radius: 10px;
+            margin-top: 20px;
+            display: none;
+        }
+
+        .route-info h3 {
+            margin-bottom: 15px;
+            color: #667eea;
+        }
+
+        .info-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px;
+            border-bottom: 1px solid #e0e0e0;
+        }
+
+        .info-row:last-child {
+            border-bottom: none;
+        }
+
+        @media (max-width: 1024px) {
+            .content {
+                grid-template-columns: 1fr;
+            }
+            
+            #map {
+                height: 60vh;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🚛 Pianificatore Percorso Veicoli</h1>
+            <p>Inserisci i dati del tuo veicolo e pianifica il percorso ottimale</p>
+        </div>
+
+        <div class="content">
+            <div class="sidebar">
+                <form id="vehicleForm">
+                    <h3 style="margin-bottom: 20px; color: #667eea;">Dati Veicolo</h3>
+                    
+                    <div class="vehicle-dimensions">
+                        <div class="form-group">
+                            <label>Lunghezza (m)</label>
+                            <input type="number" id="length" step="0.1" min="0" placeholder="es. 5.5" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Larghezza (m)</label>
+                            <input type="number" id="width" step="0.1" min="0" placeholder="es. 2.2" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Altezza (m)</label>
+                            <input type="number" id="height" step="0.1" min="0" placeholder="es. 3.0" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Peso (t)</label>
+                            <input type="number" id="weight" step="0.1" min="0" placeholder="es. 7.5" required>
+                        </div>
+                    </div>
+
+                    <h3 style="margin: 25px 0 15px; color: #667eea;">Percorso</h3>
+                    
+                    <div class="form-group">
+                        <label>Partenza</label>
+                        <input type="text" id="start" placeholder="Indirizzo di partenza" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Arrivo</label>
+                        <input type="text" id="end" placeholder="Indirizzo di arrivo" required>
+                    </div>
+
+                    <div class="preferences">
+                        <h3 style="margin-bottom: 15px; color: #667eea; font-size: 1.1em;">Preferenze Percorso</h3>
+                        
+                        <div class="checkbox-group">
+                            <label>
+                                <input type="checkbox" id="highway" checked>
+                                <span>Preferisci autostrade</span>
+                            </label>
+                        </div>
+                        
+                        <div class="checkbox-group">
+                            <label>
+                                <input type="checkbox" id="avoidNarrow" checked>
+                                <span>Evita strade strette</span>
+                            </label>
+                        </div>
+                        
+                        <div class="checkbox-group">
+                            <label>
+                                <input type="checkbox" id="avoidUnpaved" checked>
+                                <span>Evita strade sterrate</span>
+                            </label>
+                        </div>
+                        
+                        <div class="checkbox-group">
+                            <label>
+                                <input type="checkbox" id="speedCameras" checked>
+                                <span>Mostra autovelox/tutor</span>
+                            </label>
+                        </div>
+                        
+                        <div class="checkbox-group">
+                            <label>
+                                <input type="checkbox" id="heightWarnings" checked>
+                                <span>Avvisa altezze sottopassaggi</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn">🗺️ Calcola Percorso</button>
+                </form>
+
+                <div id="warnings" class="alert alert-warning"></div>
+                <div id="routeInfo" class="route-info"></div>
+            </div>
+
+            <div id="map"></div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet-routing-machine/3.2.12/leaflet-routing-machine.min.js"></script>
+    <script>
+        let map;
+        let routingControl;
+        let vehicleData = {};
+        let speedCameraMarkers = [];
+        let underpassMarkers = [];
+
+        // Inizializza mappa
+        function initMap() {
+            map = L.map('map').setView([41.9028, 12.4964], 6);
+            
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(map);
+        }
+
+        // Dati simulati autovelox (alcuni punti in Italia)
+        const speedCameras = [
+            { lat: 45.4642, lng: 9.1900, name: "Milano - A1", type: "Tutor" },
+            { lat: 44.4949, lng: 11.3426, name: "Bologna - A14", type: "Autovelox" },
+            { lat: 43.7696, lng: 11.2558, name: "Firenze - A1", type: "Tutor" },
+            { lat: 41.9028, lng: 12.4964, name: "Roma - GRA", type: "Autovelox" },
+            { lat: 40.8518, lng: 14.2681, name: "Napoli - A1", type: "Tutor" }
+        ];
+
+        // Dati simulati sottopassaggi (esempi)
+        const underpasses = [
+            { lat: 45.4642, lng: 9.1800, height: 3.5, name: "Sottopassaggio Milano Centro" },
+            { lat: 44.4949, lng: 11.3526, height: 3.8, name: "Sottopassaggio Bologna Stazione" },
+            { lat: 43.7696, lng: 11.2458, height: 3.2, name: "Sottopassaggio Firenze" },
+            { lat: 41.9028, lng: 12.5064, height: 4.0, name: "Sottopassaggio Roma EUR" }
+        ];
+
+        function showSpeedCameras() {
+            speedCameraMarkers.forEach(marker => map.removeLayer(marker));
+            speedCameraMarkers = [];
+
+            if (document.getElementById('speedCameras').checked) {
+                const cameraIcon = L.divIcon({
+                    className: 'custom-icon',
+                    html: '<div style="background: red; color: white; padding: 5px 10px; border-radius: 5px; font-weight: bold; box-shadow: 0 2px 5px rgba(0,0,0,0.3);">📷</div>',
+                    iconSize: [40, 40]
+                });
+
+                speedCameras.forEach(camera => {
+                    const marker = L.marker([camera.lat, camera.lng], { icon: cameraIcon })
+                        .bindPopup(`<b>${camera.type}</b><br>${camera.name}`)
+                        .addTo(map);
+                    speedCameraMarkers.push(marker);
+                });
+            }
+        }
+
+        function showUnderpasses() {
+            underpassMarkers.forEach(marker => map.removeLayer(marker));
+            underpassMarkers = [];
+
+            if (document.getElementById('heightWarnings').checked) {
+                underpasses.forEach(underpass => {
+                    const isWarning = vehicleData.height && vehicleData.height >= underpass.height - 0.3;
+                    const color = isWarning ? 'orange' : 'blue';
+                    
+                    const icon = L.divIcon({
+                        className: 'custom-icon',
+                        html: `<div style="background: ${color}; color: white; padding: 5px 10px; border-radius: 5px; font-weight: bold; box-shadow: 0 2px 5px rgba(0,0,0,0.3);">${underpass.height}m</div>`,
+                        iconSize: [50, 40]
+                    });
+
+                    const marker = L.marker([underpass.lat, underpass.lng], { icon: icon })
+                        .bindPopup(`<b>${underpass.name}</b><br>Altezza: ${underpass.height}m${isWarning ? '<br><span style="color: orange;">⚠️ ATTENZIONE: Altezza limite!</span>' : ''}`)
+                        .addTo(map);
+                    underpassMarkers.push(marker);
+                });
+            }
+        }
+
+        function checkWarnings() {
+            const warnings = [];
+            const height = parseFloat(document.getElementById('height').value);
+            const weight = parseFloat(document.getElementById('weight').value);
+
+            if (height > 4.0) {
+                warnings.push('⚠️ Veicolo molto alto: verificare altezze dei sottopassaggi');
+            }
+
+            if (weight > 7.5) {
+                warnings.push('⚠️ Veicolo pesante: verificare limiti di peso sui ponti');
+            }
+
+            underpasses.forEach(underpass => {
+                if (height >= underpass.height - 0.3) {
+                    warnings.push(`⚠️ ATTENZIONE: ${underpass.name} ha altezza ${underpass.height}m`);
+                }
+            });
+
+            const warningDiv = document.getElementById('warnings');
+            if (warnings.length > 0) {
+                warningDiv.innerHTML = '<strong>Avvisi Importanti:</strong>' + 
+                    warnings.map(w => `<div class="warning-item">${w}</div>`).join('');
+                warningDiv.style.display = 'block';
+            } else {
+                warningDiv.style.display = 'none';
+            }
+        }
+
+        async function geocodeAddress(address) {
+            const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(address)}`;
+            const response = await fetch(url);
+            const data = await response.json();
+            if (data && data.length > 0) {
+                return [parseFloat(data[0].lat), parseFloat(data[0].lon)];
+            }
+            throw new Error('Indirizzo non trovato');
+        }
+
+        document.getElementById('vehicleForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+
+            vehicleData = {
+                length: parseFloat(document.getElementById('length').value),
+                width: parseFloat(document.getElementById('width').value),
+                height: parseFloat(document.getElementById('height').value),
+                weight: parseFloat(document.getElementById('weight').value)
+            };
+
+            const start = document.getElementById('start').value;
+            const end = document.getElementById('end').value;
+
+            try {
+                const startCoords = await geocodeAddress(start);
+                const endCoords = await geocodeAddress(end);
+
+                if (routingControl) {
+                    map.removeControl(routingControl);
+                }
+
+                routingControl = L.Routing.control({
+                    waypoints: [
+                        L.latLng(startCoords[0], startCoords[1]),
+                        L.latLng(endCoords[0], endCoords[1])
+                    ],
+                    routeWhileDragging: true,
+                    showAlternatives: true,
+                    language: 'it',
+                    lineOptions: {
+                        styles: [{color: '#667eea', weight: 6, opacity: 0.8}]
+                    }
+                }).addTo(map);
+
+                routingControl.on('routesfound', function(e) {
+                    const routes = e.routes;
+                    const summary = routes[0].summary;
+                    
+                    const distance = (summary.totalDistance / 1000).toFixed(1);
+                    const time = Math.round(summary.totalTime / 60);
+                    const hours = Math.floor(time / 60);
+                    const minutes = time % 60;
+
+                    const routeInfoDiv = document.getElementById('routeInfo');
+                    routeInfoDiv.innerHTML = `
+                        <h3>📊 Informazioni Percorso</h3>
+                        <div class="info-row">
+                            <span><strong>Distanza:</strong></span>
+                            <span>${distance} km</span>
+                        </div>
+                        <div class="info-row">
+                            <span><strong>Tempo stimato:</strong></span>
+                            <span>${hours}h ${minutes}min</span>
+                        </div>
+                        <div class="info-row">
+                            <span><strong>Veicolo:</strong></span>
+                            <span>${vehicleData.length}m × ${vehicleData.width}m × ${vehicleData.height}m</span>
+                        </div>
+                        <div class="info-row">
+                            <span><strong>Peso:</strong></span>
+                            <span>${vehicleData.weight} t</span>
+                        </div>
+                    `;
+                    routeInfoDiv.style.display = 'block';
+                });
+
+                checkWarnings();
+                showSpeedCameras();
+                showUnderpasses();
+
+            } catch (error) {
+                alert('Errore nel calcolo del percorso: ' + error.message);
+            }
+        });
+
+        // Event listeners per checkbox
+        document.getElementById('speedCameras').addEventListener('change', showSpeedCameras);
+        document.getElementById('heightWarnings').addEventListener('change', showUnderpasses);
+
+        // Inizializza
+        initMap();
+    </script>
+</body>
+</html>
